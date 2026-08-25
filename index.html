@@ -43,6 +43,11 @@
             padding: 0;
             font-family: 'Hind Siliguri', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             transition: background-color 0.3s, color 0.3s, transform 0.2s;
+            /* গল্প বা টেক্সট কপি করা বন্ধ করার জন্য সিলেকশন ডিজএবল */
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
         }
 
         body {
@@ -511,7 +516,7 @@
             margin-bottom: 25px;
         }
 
-        /* Comment Section */
+        /* Comment Section (ইনপুট বক্সে সিলেকশন ইনেবল রাখা হয়েছে যেন টাইপ করা যায়) */
         .comments-section {
             border-top: 2px dashed var(--border-color);
             padding-top: 20px;
@@ -537,6 +542,10 @@
             background: var(--bg-color);
             color: var(--text-color);
             outline: none;
+            -webkit-user-select: text;
+            -moz-user-select: text;
+            -ms-user-select: text;
+            user-select: text;
         }
 
         .comment-input-box button {
@@ -721,6 +730,44 @@
     <script>
         document.getElementById('current-year').innerText = new Date().getFullYear();
 
+        /* =========================================================
+           ১. টেক্সট কপি ও স্ক্রিনশট রোদ করার স্ক্রিপ্ট
+        ========================================================= */
+        // কন্টেন্ট রাইট ক্লিক ব্লক করা
+        document.addEventListener('contextmenu', event => event.preventDefault());
+
+        // কপি, কাট ও পেস্ট ইভেন্ট ব্লক করা
+        document.addEventListener('copy', event => event.preventDefault());
+        document.addEventListener('cut', event => event.preventDefault());
+        document.addEventListener('selectstart', event => {
+            if (event.target.tagName !== 'INPUT' && event.target.tagName !== 'TEXTAREA') {
+                event.preventDefault();
+            }
+        });
+
+        // কীবোর্ড শর্টকাট (Ctrl+C, Ctrl+U, Ctrl+S, Ctrl+P, PrintScreen, F12 ইত্যাদি) বন্ধ করা
+        document.addEventListener('keydown', function(e) {
+            // PrintScreen কীবোর্ড কী ডিটেকশন
+            if (e.key === 'PrintScreen' || e.keyCode === 44) {
+                e.preventDefault();
+                navigator.clipboard.writeText(''); // ক্লিপবোর্ড ক্লিয়ার করা
+                alert('স্ক্রিনশট নেওয়া নিষেধ!');
+            }
+            // Ctrl/Cmd সহ শর্টকাট ব্লক
+            if (e.ctrlKey || e.metaKey) {
+                if (['c', 'u', 's', 'p', 'a', 'x'].includes(e.key.toLowerCase())) {
+                    e.preventDefault();
+                }
+            }
+            // Developer Tools (F12) ব্লক
+            if (e.keyCode === 123) {
+                e.preventDefault();
+            }
+        });
+
+        /* =========================================================
+           ২. ফায়ারবেস ও অ্যাপের মূল লজিক
+        ========================================================= */
         const firebaseConfig = {
             apiKey: "AIzaSyBFY494eZOIgj3oe1nQ2j30YQGIFfeuISk",
             authDomain: "premiumearningplatform.firebaseapp.com",
@@ -820,20 +867,17 @@
                         document.getElementById('banner-container').style.display = 'none';
                     }
 
-                    // 🎯 এডমিন প্যানেলের সাথে সামঞ্জস্য রেখে Ads Render করা হলো
+                    // Ads Render
                     if (data.ads && data.ads.status === 'on') {
-                        // ব্যানার অ্যাড
                         if (data.ads.banner) {
                             executeAdCode('ad-banner-1', data.ads.banner);
                             executeAdCode('ad-banner-2', data.ads.banner);
                         }
-                        // নেটিভ / রিওয়ার্ডেড অ্যাড
                         if (data.ads.native) {
                             executeAdCode('ad-banner-3', data.ads.native);
                             executeAdCode('ad-banner-4', data.ads.native);
                         }
                     } else {
-                        // অ্যাড সার্ভিস অফ থাকলে লুকিয়ে রাখা
                         executeAdCode('ad-banner-1', '');
                         executeAdCode('ad-banner-2', '');
                         executeAdCode('ad-banner-3', '');
@@ -1006,18 +1050,25 @@
             displayStories(filterStoriesByCat(currentCategory));
         }
 
+        /* =========================================================
+           ৩. সংশোধিত টগল লাইক ও রিঅ্যাকশন ফাংশন (১টি গল্পে ১ লাইক সীমাবদ্ধ)
+        ========================================================= */
         function toggleLike(event, id) {
             if (event) event.stopPropagation();
             
+            // যদি ইউজার আগেই লাইক দিয়ে থাকে, তবে লাইকটি রিমুভ (Un-like) হবে
             if (userReactions[id]) {
-                alert('আপনি ইতোমধ্যে এই পোস্টে লাইক/রিঅ্যাকশন দিয়েছেন!');
-                return;
+                delete userReactions[id];
+                localStorage.setItem('user_reactions', JSON.stringify(userReactions));
+
+                db.ref(`stories/${id}/likes`).transaction(current => Math.max(0, (current || 0) - 1));
+            } else {
+                // পূর্বে কোনো লাইক না থাকলে ১টি লাইক যোগ হবে
+                userReactions[id] = adminLikeEmoji;
+                localStorage.setItem('user_reactions', JSON.stringify(userReactions));
+
+                db.ref(`stories/${id}/likes`).transaction(current => (current || 0) + 1);
             }
-
-            userReactions[id] = adminLikeEmoji;
-            localStorage.setItem('user_reactions', JSON.stringify(userReactions));
-
-            db.ref(`stories/${id}/likes`).transaction(current => (current || 0) + 1);
 
             displayStories(filterStoriesByCat(currentCategory));
             if (activeStoryId === id) {
@@ -1029,15 +1080,19 @@
         function setReaction(event, id, emoji) {
             if (event) event.stopPropagation();
             
-            if (userReactions[id]) {
-                alert('আপনি ইতোমধ্যে এই পোস্টে লাইক/রিঅ্যাকশন দিয়েছেন!');
-                return;
+            // একই ইমোজিতে পুনরায় ক্লিক করলে রিঅ্যাকশন রিমুভ হবে
+            if (userReactions[id] === emoji) {
+                delete userReactions[id];
+                localStorage.setItem('user_reactions', JSON.stringify(userReactions));
+                db.ref(`stories/${id}/likes`).transaction(current => Math.max(0, (current || 0) - 1));
+            } else {
+                // ভিন্ন কোনো ইমোজি সিলেক্ট করলে ইমোজি পরিবর্তন হবে কিন্তু লাইক সংখ্যা কেবল ১-ই থাকবে
+                if (!userReactions[id]) {
+                    db.ref(`stories/${id}/likes`).transaction(current => (current || 0) + 1);
+                }
+                userReactions[id] = emoji;
+                localStorage.setItem('user_reactions', JSON.stringify(userReactions));
             }
-
-            userReactions[id] = emoji;
-            localStorage.setItem('user_reactions', JSON.stringify(userReactions));
-
-            db.ref(`stories/${id}/likes`).transaction(current => (current || 0) + 1);
 
             const box = document.getElementById(`react-box-${id}`);
             if (box) box.classList.remove('active');
@@ -1171,7 +1226,6 @@
             const story = stories.find(s => s.id === id);
             if (!story) return;
 
-            // 🎯 গল্প ওপেন করার সময় Interstitial Ad Direct Link/Script ট্র্রিগার করার সুবিধা
             db.ref('app_settings/ads').once('value', snapshot => {
                 const ads = snapshot.val();
                 if (ads && ads.status === 'on' && ads.interstitial && ads.interstitial.trim().startsWith('http')) {
